@@ -82,13 +82,15 @@ a{color:var(--accent)}
   <section id="signup">
     <h2>Get the December tidy-up list by text</h2>
     <p>Put your number in and we will text you the 4-check tidy-up list, plus one practical BizBuilder tip for one-person businesses each week. Free — the list is the whole point.</p>
-    <form action="/api/subscribe-phone" method="POST">
+    <form id="sms-form" novalidate>
       <div><label for="phone">Mobile number</label><input type="tel" id="phone" name="phone" required autocomplete="tel" placeholder="(555) 123-4567"></div>
       <div><label for="zip">ZIP (optional)</label><input type="text" id="zip" name="zip" autocomplete="postal-code" placeholder="11209"></div>
-      <label class="consent"><input type="checkbox" name="sms_consent" value="true"> <span>Yes — text me BizBuilder news and offers at this number. Msg &amp; data rates may apply; up to 4 msgs/month. Reply STOP to opt out, HELP for help. Consent is not a condition of any purchase.</span></label>
+      <label class="consent"><input type="checkbox" id="sms_consent" name="sms_consent" value="true"> <span>Yes — text me BizBuilder news and offers at this number. Msg &amp; data rates may apply; up to 4 msgs/month. Reply STOP to opt out, HELP for help. Consent is not a condition of any purchase.</span></label>
+      <input type="hidden" name="consent_version" value="fleet-sms-v1-2026-11-21">
       <input type="hidden" name="source" value="december-tax-tidyup">
       <button type="submit">Text me the list</button>
       <p class="form-note">Consent version fleet-sms-v1-2026-11-21. We only text numbers that tick the box.</p>
+          <div class="form-msg" id="form-msg" role="status" style="margin-top:10px;font-size:14px"></div>
     </form>
   </section>
 
@@ -100,5 +102,9 @@ a{color:var(--accent)}
   <footer>Affiliate disclosure: some links on this page are sponsored affiliate links (marked rel="sponsored"); we may earn a commission at no extra cost to you. Nothing on this page is tax or legal advice — for your specific situation, talk to a qualified tax professional.</footer>
 </div>
 <div class="sticky"><a href="#signup">Get the tidy-up list by text</a></div>
+
+<script>
+document.getElementById('sms-form').addEventListener('submit', async function(e){e.preventDefault();var msg=document.getElementById('form-msg');var phone=document.getElementById('phone').value.trim();var cb=document.querySelector('#sms-form input[name="sms_consent"]');var consent=cb?cb.checked:false;msg.style.color='';if(!phone){msg.style.color='#e0655f';msg.textContent='Please enter your mobile number.';return;}if(!consent){msg.style.color='#e0655f';msg.textContent='Please tick the consent box so we are allowed to text you.';return;}var payload={phone:phone,zip:document.getElementById('zip').value.trim(),sms_consent:true,source:'december-tax-tidyup',consent_version:'fleet-sms-v1-2026-11-21'};try{var res=await fetch('/api/subscribe-phone',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});var data=await res.json();if(data&&data.ok){msg.style.color='#7fc97f';msg.textContent='You are in \u2014 watch for it by text. Reply STOP anytime to end.';e.target.reset();}else{msg.style.color='#e0655f';msg.textContent='Something went wrong: '+((data&&data.error)||'please try again.');}}catch(err){msg.style.color='#e0655f';msg.textContent='Could not reach the signup service \u2014 please try again in a moment.';}});
+</script>
 </body>
 </html>

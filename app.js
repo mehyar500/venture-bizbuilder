@@ -1,7 +1,7 @@
 /* BizBuilder — shared app logic.
  *
  * PRODUCTION DEFAULT: buy buttons POST the real payload to
- * https://mehyar.us/api/pay/checkout and redirect to Stripe.
+ * https://mehyar.us/api/pay/checkout and redirect to the payment page.
  * DEV MODE is opt-in ONLY via ?dev=1 (shows the payload modal instead of
  * charging). Never the default, never silent.
  */
@@ -10,6 +10,11 @@
 /* Explicit opt-in: ?dev=1. Anything else = production checkout. */
 const DEV_MODE = new URLSearchParams(window.location.search).get("dev") === "1";
 const CHECKOUT_URL = "https://mehyar.us/api/pay/checkout";
+/* FREE_MODE (free sweep, 2026-12-01): the full build is free behind an
+ * email-capture gate. The paid checkout path below stays intact and is
+ * only used when FREE_MODE is false. */
+const FREE_MODE = true;
+const FREE_URL = "/api/bizbuilder/free";
 const TEASER_URL = "/api/bizbuilder/teaser";
 const GENERATE_URL = "/api/bizbuilder/generate";
 
@@ -18,7 +23,7 @@ const PRODUCT = {
   id: "bizbuilder-plan",
   name: "BizBuilder — AI Business Builder",
   pitch: "Your idea becomes a one-page business plan, full landing-page copy, and a 5-email welcome sequence — styled web doc + PDF, usually delivered within about 15 minutes.",
-  price: 17,
+  price: 0,
 };
 
 /* Last submitted teaser inputs — folded into the checkout params so the paid
@@ -101,7 +106,7 @@ function wireTeaser() {
       miles.appendChild(li);
     });
     $("#teaser-upgrade-note").textContent =
-      (data.preview && data.preview.upgrade) || "Unlock the full $17 build for the complete plan.";
+      (data.preview && data.preview.upgrade) || "Get the full build free for the complete plan.";
     resultEl.hidden = false;
     resultEl.scrollIntoView({ behavior: "smooth", block: "start" });
   });
@@ -114,7 +119,7 @@ function openBuyModal(product) {
   currentProduct = product;
   const modal = $("#buy-modal");
   $("#buy-product-name").textContent = product.name;
-  $("#buy-product-price").textContent = "$" + product.price;
+  $("#buy-product-price").textContent = FREE_MODE ? "Free" : "$" + product.price;
   $("#buy-product-pitch").textContent = product.pitch;
   $("#buy-email").value = "";
   $("#buy-error").textContent = "";
@@ -167,6 +172,28 @@ async function liveCheckout(email, params) {
   return { ok: true };
 }
 
+async function freeClaim(email, params) {
+  let res;
+  try {
+    res = await fetch(FREE_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email, consent: true, intake: params || {} }),
+    });
+  } catch (e) {
+    return { ok: false, error: "Couldn't reach the free claim service — check your connection and try again." };
+  }
+  let data = null;
+  try { data = await res.json(); } catch { /* fall through */ }
+  if (!res.ok || !data || data.ok !== true || !data.success_url) {
+    if (data && data.error === "rate_limited") return { ok: false, error: "Daily free limit reached for now — try again tomorrow." };
+    const msg = (data && (data.message || data.error)) || ("Claim failed (HTTP " + res.status + ").");
+    return { ok: false, error: String(msg).slice(0, 200) };
+  }
+  window.location.href = data.success_url;
+  return { ok: true };
+}
+
 function wireBuyButtons() {
   $all("[data-buy]").forEach(function (btn) {
     btn.addEventListener("click", function () {
@@ -189,10 +216,17 @@ function wireBuyButtons() {
       errEl.textContent = "Enter a valid email — your plan goes there.";
       return;
     }
+    if (FREE_MODE) {
+      const consentEl = $("#buy-consent");
+      if (consentEl && !consentEl.checked) {
+        errEl.textContent = "Please check the consent box so we can email your plan.";
+        return;
+      }
+    }
     errEl.textContent = "";
     const btn = buyForm.querySelector('button[type="submit"]');
     btn.disabled = true;
-    btn.textContent = "Starting secure checkout…";
+    btn.textContent = FREE_MODE ? "Claiming your free build…" : "Starting secure checkout…";
 
     /* Fold the teaser intake into checkout params so the paid pipeline
      * starts with what the buyer already typed. */
@@ -204,15 +238,24 @@ function wireBuyButtons() {
       params.price_point = String(ti.price_point || "").slice(0, 120);
     }
 
+    if (FREE_MODE && !params.idea) {
+      btn.disabled = false;
+      btn.textContent = "Get my free build";
+      errEl.textContent = "Run the free excerpt first (above) so we have your idea, audience, and price point — then claim the full build here.";
+      return;
+    }
+
     let result;
-    if (DEV_MODE) {
+    if (FREE_MODE) {
+      result = await freeClaim(email, params);
+    } else if (DEV_MODE) {
       devCheckout(email, params);
       result = { ok: true };
     } else {
       result = await liveCheckout(email, params);
     }
     btn.disabled = false;
-    btn.textContent = "Continue to checkout";
+    btn.textContent = FREE_MODE ? "Get my free build" : "Continue to checkout";
     if (!result.ok) {
       errEl.textContent = result.error || "Checkout failed — try again.";
     }

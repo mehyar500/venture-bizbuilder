@@ -166,3 +166,47 @@ export function honestyRepairNudge(hits) {
     "a corrected JSON object matching the schema."
   );
 }
+
+// Split email specs (generation repair, 2026-12-02): the single 5-email call
+// now fails schema validation on llama-3.3-70b (array garbling on large JSON,
+// same drift class as the Playbook/HustleKit repairs). Two smaller calls —
+// days 0-2 and days 3-4 — validate reliably.
+export const EMAILS_A_PROMPT = {
+  model: "text",
+  system: EMAILS_PROMPT.system,
+  userTemplate: (inputs) => `Business idea: ${inputs.idea}
+Target audience: ${inputs.audience}
+Price point: ${inputs.price_point}
+
+Write a JSON object with EXACTLY these fields:
+{
+  "sequence_part": "welcome emails, days 0-2",
+  "emails": [
+    {"day": 0, "subject": "subject line under 50 chars", "preview": "preview text under 80 chars",
+     "body": "the full email body, 120-200 words. Day 0 = welcome + the one useful thing they get immediately."},
+    {"day": 1, "subject": "...", "preview": "...",
+     "body": "day 1: the story — why this business exists, told honestly."},
+    {"day": 2, "subject": "...", "preview": "...",
+     "body": "day 2: teach something genuinely useful related to the business (no pitch)."}
+  ]
+}`,
+};
+
+export const EMAILS_B_PROMPT = {
+  model: "text",
+  system: EMAILS_PROMPT.system,
+  userTemplate: (inputs) => `Business idea: ${inputs.idea}
+Target audience: ${inputs.audience}
+Price point: ${inputs.price_point}
+
+Write a JSON object with EXACTLY these fields:
+{
+  "sequence_part": "welcome emails, days 3-4",
+  "emails": [
+    {"day": 3, "subject": "subject line under 50 chars", "preview": "preview text under 80 chars",
+     "body": "day 3: handle the #1 objection a skeptical buyer has. Honest, not defensive."},
+    {"day": 4, "subject": "...", "preview": "...",
+     "body": "day 4: the offer — what the price point buys, who it's for, who it's not for, clear CTA."}
+  ]
+}`,
+};

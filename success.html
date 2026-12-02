@@ -14,16 +14,16 @@
 <title>BizBuilder — Order confirmed</title>
 <meta name="robots" content="noindex">
 <link rel="canonical" href="https://bizbuilder.mehyar.us/success.html">
-<meta name="description" content="Your BizBuilder order is confirmed — your $17 one-time build is running. The full one-page business plan, landing copy, and 5-email sequence are on the way.">
+<meta name="description" content="Your BizBuilder build is confirmed — your free build is running. The full one-page business plan, landing copy, and 5-email sequence are on the way.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="BizBuilder">
 <meta property="og:title" content="BizBuilder — Order confirmed">
-<meta property="og:description" content="Your BizBuilder order is confirmed — your $17 one-time build is running. The full one-page business plan, landing copy, and 5-email sequence are on the way.">
+<meta property="og:description" content="Your BizBuilder build is confirmed — your free build is running. The full one-page business plan, landing copy, and 5-email sequence are on the way.">
 <meta property="og:url" content="https://bizbuilder.mehyar.us/success.html">
 <meta property="og:image" content="https://bizbuilder.mehyar.us/assets/samples/bb-offer.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="BizBuilder — Order confirmed">
-<meta name="twitter:description" content="Your BizBuilder order is confirmed — your $17 one-time build is running. The full one-page business plan, landing copy, and 5-email sequence are on the way.">
+<meta name="twitter:description" content="Your BizBuilder build is confirmed — your free build is running. The full one-page business plan, landing copy, and 5-email sequence are on the way.">
 <meta name="twitter:image" content="https://bizbuilder.mehyar.us/assets/samples/bb-offer.png">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0a120c">
@@ -51,7 +51,7 @@
   <section class="centered">
     <div class="check">✓</div>
     <h1>You're in. Check your email.</h1>
-    <p class="lede">Receipt and order details are on their way. Your business plan is built automatically — usually within about 15 minutes — and lands at the email you checked out with.</p>
+    <p class="lede">Your business plan is built automatically — usually within about 15 minutes. Your private link below is how you reach it; keep it safe.</p>
   </section>
 
   <section id="live-status" hidden>
@@ -70,7 +70,7 @@
       </div>
       <div class="status" id="token-status"></div>
     </form>
-    <p class="lede" style="font-size:14px;margin-top:12px">No token yet? It arrives with your receipt — usually within a minute.</p>
+    <p class="lede" style="font-size:14px;margin-top:12px">No token yet? It is in the link you landed on after claiming your free build.</p>
   </section>
 
   <section>
@@ -104,7 +104,7 @@
       </form>
     </div>
     <div class="footer-base">
-      <span>© 2026 BizBuilder. Excerpt free, full build $17, honesty included.</span>
+      <span>© 2026 BizBuilder. Fully free, honesty included.</span>
       <span><a href="index.html#faq">FAQ</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · <a href="mailto:info@mehyar.us">Contact</a></span>
     </div>
   </div>
@@ -113,7 +113,7 @@
 <script src="app.js"></script>
 <script>
 /* ---- fulfillment backfill ----
- * Safety net: if the Stripe webhook missed this payment (stale URL, etc.),
+ * Safety net: if the fulfillment webhook missed this order (stale URL, etc.),
  * trigger fulfillment directly from the success page. Idempotent — the
  * server skips if an order already exists.
  */
@@ -124,6 +124,15 @@
   if (!token || token.length < 16) return;
   var input = document.getElementById("token-input");
   if (input && !input.value) input.value = token;
+  if (qs.get("free") === "1") {
+    /* Free claim: no fulfillment webhook exists — drive generation here. */
+    fetch("/api/bizbuilder/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ order_token: token, inputs: {} })
+    }).catch(function () { /* the status poll below surfaces failures */ });
+    return;
+  }
   try {
     fetch("https://mehyar.us/api/pay/fulfill-backfill", {
       method: "POST",

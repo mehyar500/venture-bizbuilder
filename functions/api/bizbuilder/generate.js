@@ -17,7 +17,8 @@ import { cleanText } from "./_lib/inputs.js";
 import {
   PLAN_PROMPT,
   LANDING_PROMPT,
-  EMAILS_PROMPT,
+  EMAILS_A_PROMPT,
+  EMAILS_B_PROMPT,
   findHonestyViolations,
   honestyRepairNudge,
 } from "./_lib/prompts.js";
@@ -95,18 +96,57 @@ async function buildLanding(env, inputs) {
   return parsed;
 }
 
-async function buildEmails(env, inputs) {
-  const spec = EMAILS_PROMPT;
+// Salvage for the current llama-3.3-70b drift shapes: the emails array may
+// arrive stringified, under a slash-garbled key, or as the top-level value.
+function salvageEmails(d) {
+  if (!d || typeof d !== "object") return null;
+  let arr = d.emails || d["/emails"] || (Array.isArray(d) ? d : null);
+  if (typeof arr === "string") {
+    try { arr = JSON.parse(arr); } catch { return null; }
+  }
+  if (!Array.isArray(arr)) return null;
+  const out = [];
+  for (const e of arr) {
+    if (!e || typeof e !== "object") continue;
+    const subject = e.subject || e["/subject"];
+    const body = e.body || e["/body"];
+    if (!subject || !body) continue;
+    out.push({
+      day: Number.isFinite(Number(e.day)) ? Number(e.day) : out.length,
+      subject: String(subject),
+      preview: String(e.preview || e["/preview"] || ""),
+      body: String(body),
+    });
+  }
+  return out.length ? out : null;
+}
+
+function emailsValidator(expectedDays) {
+  return withHonesty((d) => {
+    const arr = salvageEmails(d);
+    if (!arr || arr.length !== expectedDays.length) return false;
+    const days = arr.map((e) => e.day).sort((a, b) => a - b);
+    return expectedDays.every((day, i) => days[i] === day);
+  });
+}
+
+async function buildEmailsPart(env, inputs, spec, expectedDays, label) {
   const { parsed } = await runTextJson(env, MODELS[spec.model], [
     { role: "system", content: spec.system },
     { role: "user", content: spec.userTemplate(inputs) },
   ], {
-    max_tokens: 4500, temperature: 0.75, retries: 2, label: "bizbuilder-emails",
-    validate: withHonesty((d) =>
-      d && Array.isArray(d.emails) && d.emails.length === 5 &&
-      d.emails.every((e) => e.subject && e.body)),
+    max_tokens: 2600, temperature: 0.75, retries: 3, label,
+    validate: emailsValidator(expectedDays),
   });
-  return parsed;
+  return salvageEmails(parsed).sort((a, b) => a.day - b.day);
+}
+
+async function buildEmails(env, inputs) {
+  const [a, b] = await Promise.all([
+    buildEmailsPart(env, inputs, EMAILS_A_PROMPT, [0, 1, 2], "bizbuilder-emails-a"),
+    buildEmailsPart(env, inputs, EMAILS_B_PROMPT, [3, 4], "bizbuilder-emails-b"),
+  ]);
+  return { emails: [...a, ...b] };
 }
 
 // ── renderers: styled web doc (HTML) + markdown companions ─────────────────
@@ -245,6 +285,6 @@ export async function onRequestPost({ request, env }) {
     return json({ ok: true, manifest });
   } catch (e) {
     console.error("bizbuilder/generate failed", e && e.message);
-    return json({ ok: false, error: "generate_failed" }, 500);
+    return json({ ok: false, error: "generate_failed", detail: String((e && e.message) || "").slice(0, 300) }, 500);
   }
 }

@@ -93,7 +93,7 @@ export async function onRequestPost({ request, env }) {
       preview: {
         tier: "free",
         upgrade:
-          "This is one excerpt. The $17 full build ships the complete one-page business plan (all 8 sections), the full landing-page copy (hero, benefits, FAQ), and a 5-email welcome sequence — as a styled web doc + PDF.",
+          "This is one excerpt. The free full build ships the complete one-page business plan (all 8 sections), the full landing-page copy (hero, benefits, FAQ), and a 5-email welcome sequence — as a styled web doc + PDF.",
       },
     });
   } catch (e) {
